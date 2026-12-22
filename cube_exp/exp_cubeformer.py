@@ -4,7 +4,7 @@ from models.NITL import NITL
 
 from models.NITLSingle import NITLSingle
 
-from utils.tools import EarlyStopping, adjust_learning_rate, count_parameters,random_patch_division
+from utils.tools import EarlyStopping, adjust_learning_rate, build_two_branch_inputs
 from utils.tools import NCELoss
 from utils.metrics import metric
 
@@ -17,7 +17,6 @@ from torch.utils.data import DataLoader
 from torch.nn import DataParallel
 
 from thop import profile
-# from deepspeed.profiling.flops_profiler import FlopsProfiler
 
 import scipy.io as sio
 
@@ -31,8 +30,8 @@ import warnings
 import pandas as pd
 import sklearn
 from sklearn.metrics import r2_score
-from sklearn.metrics import mean_squared_error # mean squared error
-from sklearn.metrics import mean_absolute_error # mean absolute error
+from sklearn.metrics import mean_squared_error
+from sklearn.metrics import mean_absolute_error
 from math import sqrt
 from utils.tools import *
 
@@ -73,25 +72,25 @@ class Exp_cubeformer(Exp_Basic):
     def _build_model(self):
         
         if self.args.use_patch2 is True:
-            print(f"================================Building model!! Using the second patch===============================")
+            print(f"================================Building model!! ===============================")
             model = NITL(
             self.args.task,
-            self.args.data_dim, #200
-            self.args.in_len,   #256
-            self.args.seg_len,  #16
+            self.args.data_dim,
+            self.args.in_len,
+            self.args.seg_len,
             self.args.seg_len2,
             self.args.patch_num2,
-            self.args.d_model,  #256
-            self.args.d_instance,  #768
+            self.args.d_model,
+            self.args.d_instance,
             self.args.use_encoder,
-            self.args.d_ff,        #512
-            self.args.n_heads,     #8
+            self.args.d_ff,
+            self.args.n_heads,
             self.args.dropout,
             self.args.use_llm,
             self.args.use_finetune,
             self.args.use_group_FC,
             self.args.llm_model,
-            self.args.llm_layers,  #12
+            self.args.llm_layers,
             self.args.use_hard_prompt,
             self.args.use_soft_prompt,
             self.args.use_sparse_hard,
@@ -105,23 +104,23 @@ class Exp_cubeformer(Exp_Basic):
         ).float()
             
         else:
-            print(f"================================Building model!! Without the second patch===============================")
+            
             model = NITLSingle(
             self.args.task,
-            self.args.data_dim, #200
-            self.args.in_len,   #256
-            self.args.seg_len,  #16
-            self.args.d_model,  #256
-            self.args.d_instance,  #768
+            self.args.data_dim,
+            self.args.in_len,
+            self.args.seg_len,
+            self.args.d_model,
+            self.args.d_instance,
             self.args.use_encoder,
-            self.args.d_ff,        #512
-            self.args.n_heads,     #8
+            self.args.d_ff,
+            self.args.n_heads,
             self.args.dropout,
             self.args.use_llm,
             self.args.use_finetune,
             self.args.use_group_FC,
             self.args.llm_model,
-            self.args.llm_layers,  #12
+            self.args.llm_layers,
             self.args.use_hard_prompt,
             self.args.use_soft_prompt,
             self.args.use_sparse_hard,
@@ -138,8 +137,7 @@ class Exp_cubeformer(Exp_Basic):
         if self.args.use_multi_gpu and self.args.use_gpu:
             model = nn.DataParallel(model, device_ids=self.args.device_ids)
 
-        # count model parameters
-        count_parameters(model)
+        print(f'Trainable parameters: {sum(p.numel() for p in model.parameters() if p.requires_grad):,}')
         return model
 
     def _get_data(self, flag):
@@ -152,10 +150,6 @@ class Exp_cubeformer(Exp_Basic):
             Y_data = self.test_y
             ID_Data = self.test_id_need
             subject_ID = self.test_ID
-            if args.use_patch2 is True:
-                X_data_patch=random_patch_division(X_data, args.patch_num2, args.seg_len2, args.min_overlap_ratio,args.max_overlap_ratio)
-            else:
-                X_data_patch=None
         elif flag == 'val':
             shuffle_flag = False
             drop_last = False
@@ -164,10 +158,6 @@ class Exp_cubeformer(Exp_Basic):
             Y_data = self.vali_y
             ID_Data = self.vali_id_need
             subject_ID = self.vali_ID
-            if args.use_patch2 is True:
-                X_data_patch=random_patch_division(X_data, args.patch_num2, args.seg_len2, args.min_overlap_ratio,args.max_overlap_ratio)
-            else:
-                X_data_patch=None         
         else:
             shuffle_flag = True
             drop_last = False
@@ -176,10 +166,12 @@ class Exp_cubeformer(Exp_Basic):
             Y_data = self.train_y
             ID_Data = self.train_id_need
             subject_ID = self.train_ID
-            if args.use_patch2 is True:
-                X_data_patch=random_patch_division(X_data, args.patch_num2, args.seg_len2, args.min_overlap_ratio,args.max_overlap_ratio)
-            else:
-                X_data_patch=None
+
+        X_data_patch = None
+        if args.use_patch2 is True:
+            X_data, X_data_patch = build_two_branch_inputs(
+                X_data, args.crop_ratio1, args.crop_ratio2, args.seg_len, args.seg_len2
+            )
 
         data_set = Dataset_fMRI(
             X_data,
@@ -201,7 +193,6 @@ class Exp_cubeformer(Exp_Basic):
 
     def _get_domain(self):
 
-        # domain
         domain_knowledges = {
             "adhd": "Typically, ADHD is more common in males than females, with a male-to-female "
                     "ratio in children ranging from 2:1 to 4:1. In adults, this gender difference "
@@ -219,7 +210,6 @@ class Exp_cubeformer(Exp_Basic):
         }
         self.domain_knowledge = domain_knowledges[self.args.dataset_name.split("-")[0]]
 
-        # dataset description
         dataset_descriptions = {
             "adhd": "fMRI (functional magnetic resonance imaging) time series refers"
                     " to the continuous data of brain activity recorded during an fMRI scan, "
@@ -250,7 +240,6 @@ class Exp_cubeformer(Exp_Basic):
         }
         self.dataset_description = dataset_descriptions[self.args.dataset_name.split("-")[0]]
 
-        # task description
         task_descriptions = {"adhd": "Based on the given fMRI time series, perform a ADHD disorder classification"
                                      " task where the label for patients with the condition is 1, and the "
                                      "label for those without the condition is 0.",
@@ -274,7 +263,6 @@ class Exp_cubeformer(Exp_Basic):
 
     def _get_subject_statistic(self, batch_id):
 
-        # subject statistics of a batch
         sexs = []
         ages = []
 
@@ -285,7 +273,7 @@ class Exp_cubeformer(Exp_Basic):
         if all_subject_id[0].startswith("sub-"):
             for i in range(all_subject_id.shape[0]):
                 all_subject_id[i] = all_subject_id[i].replace("sub-", "")
-        num = len(all_subject_id)  # all subject
+        num = len(all_subject_id)
 
         for id in batch_id:
             for row in range(num):
@@ -305,7 +293,6 @@ class Exp_cubeformer(Exp_Basic):
         return sexs, ages
 
     def _get_hard_prompt(self, batch_id):
-        # hard_prompt for a batch
         hard_prompt = []
 
         if self.args.use_hard_prompt is True:
@@ -324,12 +311,12 @@ class Exp_cubeformer(Exp_Basic):
                         "<|end_prompt|>"
                     )
                     hard_prompt.append(prompt_)
-            else:    # cam-can and nki do not use age/sex
+            else:
                 for b in range(len(batch_id)):
                     prompt_ = (
                         f"<|start_prompt|>"
-                        f"Dataset description: {self.dataset_description}" # dataset description
-                        f"Task description: {self.task_description}"       # task description
+                        f"Dataset description: {self.dataset_description}"
+                        f"Task description: {self.task_description}"
                         "<|end_prompt|>"
                     )
                     hard_prompt.append(prompt_)
@@ -341,10 +328,9 @@ class Exp_cubeformer(Exp_Basic):
 
         batch_x_patch = batch_x_patch.float().to(self.device)     
         batch_y = batch_y.float().to(self.device)
-        # build hard prompt
         batch_hard_prompt = self._get_hard_prompt(batch_id)
 
-        outputs, outputs2, f1, f2, batch_A_1, batch_A_2, inter_l1_1, inter_l1_2 = self.model(batch_x, batch_x_patch, batch_hard_prompt, self.group_FC_SVD, self.group_FC_SVD2) #batch_x=[32, 256, 200] outputs=[32]
+        outputs, outputs2, f1, f2, batch_A_1, batch_A_2, inter_l1_1, inter_l1_2 = self.model(batch_x, batch_x_patch, batch_hard_prompt, self.group_FC_SVD, self.group_FC_SVD2)
 
         return outputs, outputs2, f1, f2, batch_y,batch_id_need, batch_A_1, batch_A_2, inter_l1_1, inter_l1_2
 
@@ -354,10 +340,8 @@ class Exp_cubeformer(Exp_Basic):
 
     def _select_criterion(self):
         if self.args.task == "r":
-            # criterion = nn.MSELoss(size_average=False)
             criterion = NCELoss(a=0.5, b=0.5,temperature=0.1,task="r")
         else:
-            # criterion = nn.BCELoss(size_average=False)
             criterion = NCELoss(a=0.5, b=0.5,temperature=0.1,task="c")
 
         return criterion
@@ -383,10 +367,8 @@ class Exp_cubeformer(Exp_Basic):
                     pred_list.append(temp)
 
                 num += pred.shape[0]
-                # loss = criterion(pred, true)
                 loss, loss_nce, loss_task = criterion(pred, pred2, f1, f2, true)
                 
-                # add L1 regularization term
                 if self.model.use_inter_network_l1 is True:
                     l1_loss = 0
                     if inter_l1_1 is not None:
@@ -418,7 +400,6 @@ class Exp_cubeformer(Exp_Basic):
     def train(self, setting):
         train_data, train_loader = self._get_data(flag='train')
         vali_data, vali_loader = self._get_data(flag='val')
-        test_data, test_loader = self._get_data(flag='test')
 
         path = os.path.join(self.args.checkpoints, setting)
         if not os.path.exists(path):
@@ -430,7 +411,6 @@ class Exp_cubeformer(Exp_Basic):
 
         model_optim = self._select_optimizer()
         criterion = self._select_criterion()
-        visualizer = LossVisualizer(figsize=(14, 10))
         
         for epoch in range(self.args.train_epochs):
             iter_count = 0
@@ -450,9 +430,7 @@ class Exp_cubeformer(Exp_Basic):
                 iter_count += 1
 
                 model_optim.zero_grad()
-                # model inputs: batch_x=torch.Size([32, 256, 200]) batch_x_patch=torch.Size([32, patch_num3, seg_len2, 200])
                 pred, pred2, f1, f2, true,_, _, _, inter_l1_1, inter_l1_2 = self._process_one_batch(batch_x, batch_x_patch, batch_y, batch_id_need,batch_id)
-                # model outputs: pred=torch.Size([32]) pred2=torch.Size([32]) f1=torch.Size([32, 768]) f2=torch.Size([32, 768])  true=torch.Size([32])
                 num += pred.shape[0]
                 for i in range(pred.shape[0]):
                     true_list.append(true[i].item())
@@ -462,10 +440,8 @@ class Exp_cubeformer(Exp_Basic):
                         temp=pred[i].item()
                     pred_list.append(temp)
 
-                # loss = criterion(pred, true).to(self.device)
                 loss, loss_nce, loss_task = criterion(pred, pred2, f1, f2, true)
                 
-                # if using L1 regularization
                 if self.model.use_inter_network_l1 is True:
                     l1_loss = 0
                     if inter_l1_1 is not None:
@@ -496,7 +472,7 @@ class Exp_cubeformer(Exp_Basic):
 
             mse, mae, cor, acc, auc, spe, sen = metric(self.args.task, true_list, pred_list)
 
-            print("         Train Total Loss: {:.4f} loss_nce_avg: {:.4f} loss_task_avg:{:.4f} loss_L1_avg:{:.4f} ".format((train_loss / num),(loss_nce_avg/num),(loss_task_avg/num),(loss_L1_avg/num)))  # average over all batches
+            print("         Train Total Loss: {:.4f} loss_nce_avg: {:.4f} loss_task_avg:{:.4f} loss_L1_avg:{:.4f} ".format((train_loss / num),(loss_nce_avg/num),(loss_task_avg/num),(loss_L1_avg/num)))
             if self.args.task == "r":
                 print("         Train mse:{0:.4f}, mae:{1:.4f}, cor:{2:.4f}".format(mse, mae, cor))
             else:
@@ -505,13 +481,8 @@ class Exp_cubeformer(Exp_Basic):
                     format(acc, auc, spe, sen))
             
             
-            visualizer.add_epoch_losses(epoch, train_loss / num, loss_nce_avg / num, loss_task_avg / num, loss_L1_avg / num)
-            
-            
-            # validation
             if (epoch + 1) % 1 == 0:
                 vali_loss = self.vali(vali_data, vali_loader, criterion)
-                test_loss = self.vali(test_data, test_loader, criterion)
 
                 early_stopping(vali_loss, self.model, path)
                 if early_stopping.early_stop:
@@ -521,8 +492,6 @@ class Exp_cubeformer(Exp_Basic):
             adjust_learning_rate(model_optim, epoch + 1, self.args)
         
         print(f'!!!!!!!!!!!!All epochs training finished!!!!!!!!!!!! ')
-        visualizer.plot_all_losses(save_path='example_loss_all.png')
-        visualizer.plot_subplots(save_path='example_loss_subplots.png')
         best_model_path = path + '/' + 'checkpoint.pth'
         self.model.load_state_dict(torch.load(best_model_path))
         state_dict = self.model.module.state_dict() if isinstance(self.model, DataParallel) else self.model.state_dict()
@@ -532,18 +501,14 @@ class Exp_cubeformer(Exp_Basic):
     def test(self, setting):
         test_data, test_loader = self._get_data(flag='test')
 
-        # load best model
         self.model.eval()
         path = os.path.join(self.args.checkpoints, setting)
         self.model.load_state_dict(torch.load(path + '/' + 'checkpoint.pth'))
 
-        # for metric computation
         trues = []
         preds = []
-        # save attention maps
         A1_list=[]
         A2_list=[]
-        # # for saving and sorting attention matrices
         true_list = []
         pred_list = []
         id_list=[]
@@ -557,13 +522,6 @@ class Exp_cubeformer(Exp_Basic):
                 A1_list.extend(batch_test_A1.cpu().numpy())
                 A2_list.extend(batch_test_A2.cpu().numpy())
                 
-                # for i in range(pred.shape[0]):
-                #     trues.append(true[i].item())
-                #     if self.args.use_patch2 is True:
-                #         temp=(pred[i].item()+pred2[i].item())/2
-                #     else:
-                #         temp=pred[i].item()
-                #     preds.append(temp)
 
                 true_list.extend(true.cpu().numpy())
                 id_list.extend(id_there.cpu().numpy())
@@ -574,9 +532,6 @@ class Exp_cubeformer(Exp_Basic):
                     aa=pred
                 pred_list.extend(aa.cpu().numpy())
 
-        # trues = np.array(trues) #(60,)
-        # preds = np.array(preds) #(60,)
-        # print(f" Test results: trues={trues.shape} preds={preds.shape} \n trues={trues} \n preds={preds}")
         pred_list=np.array(pred_list)
         true_list=np.array(true_list)
         

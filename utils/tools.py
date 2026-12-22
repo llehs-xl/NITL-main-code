@@ -15,159 +15,6 @@ import pandas as pd
 import matplotlib.pyplot as plt
 import seaborn as sns
 
-
-
-class LossVisualizer:
-    """
-    Visualize loss curves during training.
-    Supports 4 losses: total, NCE, task, and L1 regularization.
-    """
-
-    def __init__(self, figsize=(14, 10)):
-        self.figsize = figsize
-        self.losses = {
-            'total_loss': [],      # (train_loss / num)
-            'loss_nce': [],        # (loss_nce_avg / num)
-            'loss_task': [],       # (loss_task_avg / num)
-            'loss_l1': []          # (loss_L1_avg / num)
-        }
-        self.epochs = []
-
-        # Set plot style
-        sns.set_style("whitegrid")
-        plt.rcParams['font.sans-serif'] = ['DejaVu Sans', 'SimHei', 'Arial']
-        plt.rcParams['axes.unicode_minus'] = False
-    
-    def add_epoch_losses(self, epoch, total_loss, loss_nce, loss_task, loss_l1=0.0):
-        """
-        Add losses for a single epoch.
-        Args:
-            epoch: epoch index
-            total_loss: total loss (train_loss / num)
-            loss_nce: NCE loss (loss_nce_avg / num)
-            loss_task: task loss (loss_task_avg / num)
-            loss_l1: L1 regularization loss (loss_L1_avg / num)
-        """
-        self.epochs.append(epoch)
-        self.losses['total_loss'].append(total_loss)
-        self.losses['loss_nce'].append(loss_nce)
-        self.losses['loss_task'].append(loss_task)
-        self.losses['loss_l1'].append(loss_l1)
-
-    def plot_all_losses(self, save_path='loss_curves.png', title='Training Losses', show=True):
-        """
-        Plot all 4 loss curves.
-
-        Args:
-            save_path: save path
-            title: chart title
-            show: whether to display the chart
-        """
-        fig, ax = plt.subplots(figsize=self.figsize)
-
-        # Define colors and line styles
-        colors = {
-            'total_loss': '#E74C3C',      # red
-            'loss_task': '#3498DB',       # blue
-            'loss_nce': '#2ECC71',        # green
-            'loss_l1': '#F39C12'          # orange
-        }
-
-        labels = {
-            'total_loss': 'Total Loss',
-            'loss_task': 'Task Loss',
-            'loss_nce': 'NCE Loss',
-            'loss_l1': 'L1 Regularization'
-        }
-
-        # Plot all loss curves
-        for loss_name, loss_values in self.losses.items():
-            if loss_values:  # check for data
-                ax.plot(self.epochs, loss_values,
-                       color=colors[loss_name],
-                       label=labels[loss_name],
-                       linewidth=2.5,
-                       marker='o',
-                       markersize=4,
-                       alpha=0.8)
-
-        ax.set_xlabel('Epoch', fontsize=13, fontweight='bold')
-        ax.set_ylabel('Loss Value', fontsize=13, fontweight='bold')
-        ax.set_title(title, fontsize=15, fontweight='bold', pad=20)
-        ax.legend(fontsize=12, loc='best', framealpha=0.9)
-        ax.grid(True, alpha=0.3)
-
-        # Style axes
-        ax.spines['top'].set_visible(False)
-        ax.spines['right'].set_visible(False)
-
-        plt.tight_layout()
-        plt.savefig(save_path, dpi=300, bbox_inches='tight')
-        print(f"Chart saved to: {save_path}")
-
-        if show:
-            plt.show()
-
-        return fig, ax
-    
-    
-    def plot_subplots(self, save_path='loss_subplots.png', show=True):
-        """
-        Plot subplots for the 4 losses.
-
-        Args:
-            save_path: save path
-            show: whether to display the chart
-        """
-        fig, axes = plt.subplots(2, 2, figsize=self.figsize)
-        fig.suptitle('Training Losses Over Epochs', fontsize=16, fontweight='bold', y=1.00)
-
-        loss_configs = [
-            ('total_loss', 'Total Loss', '#E74C3C', axes[0, 0]),
-            ('loss_task', 'Task Loss', '#3498DB', axes[0, 1]),
-            ('loss_nce', 'NCE Loss', '#2ECC71', axes[1, 0]),
-            ('loss_l1', 'L1 Regularization', '#F39C12', axes[1, 1])
-        ]
-
-        for loss_name, label, color, ax in loss_configs:
-            loss_values = self.losses[loss_name]
-            if loss_values:
-                ax.plot(self.epochs, loss_values,
-                       color=color,
-                       linewidth=2.5,
-                       marker='o',
-                       markersize=5,
-                       alpha=0.8)
-
-                # Fill the area under the curve
-                ax.fill_between(self.epochs, loss_values, alpha=0.2, color=color)
-
-                # Mark the minimum value
-                min_idx = np.argmin(loss_values)
-                min_val = loss_values[min_idx]
-                min_epoch = self.epochs[min_idx]
-                ax.scatter([min_epoch], [min_val], color=color, s=100, zorder=5,
-                          marker='*', edgecolors='black', linewidth=1)
-                ax.text(min_epoch, min_val, f'  min={min_val:.4f}',
-                       fontsize=10, va='bottom', ha='left')
-
-            ax.set_xlabel('Epoch', fontsize=11, fontweight='bold')
-            ax.set_ylabel('Loss Value', fontsize=11, fontweight='bold')
-            ax.set_title(label, fontsize=12, fontweight='bold', pad=10)
-            ax.grid(True, alpha=0.3)
-            ax.spines['top'].set_visible(False)
-            ax.spines['right'].set_visible(False)
-
-        plt.tight_layout()
-        plt.savefig(save_path, dpi=300, bbox_inches='tight')
-        print(f"Subplots saved to: {save_path}")
-
-        if show:
-            plt.show()
-
-        return fig, axes
-    
-
 import warnings
 from tqdm import tqdm
 import numpy as np
@@ -200,12 +47,9 @@ def get_FC(data):
 
 def SVD_sub(data_matrix,k):
     U, s, Vh = np.linalg.svd(data_matrix, full_matrices=False)
-    # U: [200, 200], s: [200], Vh: [200, 200]
-    # Select the top-k principal components (by descending singular values)
     U_k = U[:, :k]       # [200, 16]
     s_k = s[:k]          # [16]
     Vh_k = Vh[:k, :]     # [16, 200]
-    # Reduced data matrix (right-multiply by V_k^T, preserves row-wise semantics)
     reduced_data = data_matrix @ Vh_k.T  # [200, 16]
     reduced_data=torch.from_numpy(reduced_data).float()
     reduced_data=reduced_data.unsqueeze(0).unsqueeze(2)
@@ -230,130 +74,71 @@ def SVD(ts,k1=16,k2=32,use_patch2=True):  #(N,ts,ROI)
 class NCELoss(nn.Module):
     def __init__(self, a=0.5,b=0.5,temperature=0.1,task="r"):
         super().__init__()
-        self.temperature = temperature  # temperature scaling for similarity
+        self.temperature = temperature  
         self.a=a
         self.b=b
         self.task=task
 
     def forward(self,y1,y2, z1, z2,Y):
-        #y1=torch.Size([32])  y2=torch.Size([32])  z1=torch.Size([32, 768])  z2=torch.Size([32, 768]) Y=torch.Size([32])
-        """
-        Compute the InfoNCE (NT-Xent) contrastive loss.
-        Args:
-            z1: branch-1 output, (batch_size, feature_dim) = (32, 768)
-            z2: branch-2 output, (batch_size, feature_dim) = (32, 768)
-        Returns:
-            loss: contrastive loss value
-        """
+        
         if z2 is not None:
             batch_size = z1.size(0)
 
             # Normalize feature vectors (important)
-            z1 = F.normalize(z1, dim=1)  # (32, 768)
-            z2 = F.normalize(z2, dim=1)  # (32, 768)
+            z1 = F.normalize(z1, dim=1)  
+            z2 = F.normalize(z2, dim=1)  
 
             # Compute similarity matrix (cosine similarity)
-            sim_matrix = torch.mm(z1, z2.T) / self.temperature  # (32, 32)
+            sim_matrix = torch.mm(z1, z2.T) / self.temperature  
 
             # Build positive/negative labels
             labels = torch.arange(batch_size).to(z1.device)  # [0, 1, 2, ..., 31]
 
-            # Symmetric loss (swap z1 and z2)
-            loss_i = F.cross_entropy(sim_matrix, labels)      # z1 as query, z2 as key
-            loss_j = F.cross_entropy(sim_matrix.T, labels)    # z2 as query, z1 as key
-            loss = (loss_i + loss_j) / 2                      # averaged loss
+            # Symmetric loss 
+            loss_i = F.cross_entropy(sim_matrix, labels)     
+            loss_j = F.cross_entropy(sim_matrix.T, labels)    
+            loss = (loss_i + loss_j) / 2                      
         else:
             loss=0
 
-        if self.task=="r":
-            mse_loss = nn.MSELoss(size_average=False)
-            if y2 is not None:
-                loss_task=(mse_loss(y1, Y)+mse_loss(y2, Y))/2
-                total_loss= 0.01*loss_task+loss
-            else:
-                loss_task=mse_loss(y1, Y)
-                total_loss= loss_task
+        prediction = y1 if y2 is None else (y1 + y2) / 2
+        if self.task == "r":
+            loss_task = F.mse_loss(prediction, Y, reduction="mean")
         else:
-            bce_loss = nn.BCELoss(size_average=False)
-            if y2 is not None:
-                loss_task=(bce_loss(y1, Y)+bce_loss(y2, Y))/2
-                # total_loss=self.a*loss +  self.b*loss_task
-                total_loss=loss + loss_task
-            else:
-                loss_task=bce_loss(y1, Y)
-                total_loss= loss_task
-
-
-        return total_loss,loss, loss_task
+            loss_task = F.binary_cross_entropy(prediction, Y, reduction="mean")
+        return loss + loss_task, loss, loss_task
 
 import numpy as np
 import torch
 import random
 
-def random_patch_division(
-    data, 
-    patch_num, 
-    patch_length, 
-    min_overlap_ratio=0.1, 
-    max_overlap_ratio=0.5
-):
-    """
-    Generate patches in temporal order, with overlap ratio between [min, max]
-    sampled randomly for adjacent patches.
 
-    Args:
-        data: input tensor (subjects, time_points, features)
-        patch_num: number of patches per subject
-        patch_length: temporal length of each patch
-        min_overlap_ratio: minimum overlap ratio (default 0.1)
-        max_overlap_ratio: maximum overlap ratio (default 0.5)
+def crop_layout(total_length, crop_ratio, patch_length):
+    """Return the number of observed time points and patches for one branch."""
+    if total_length < 1 or patch_length < 1 or not 0 < crop_ratio <= 1:
+        raise ValueError("Expected a nonempty series, a positive patch length and a crop ratio in (0, 1].")
+    length = max(1, round(total_length * crop_ratio))
+    return length, (length + patch_length - 1) // patch_length
 
-    Returns:
-        patches: shape (subjects, patch_num, patch_length, features)
-    """
-    device = data.device
-    data_np = data.cpu().numpy()
-    subjects, time_points, feat_dim = data_np.shape
-    patches = []
 
-    # Compute min and max step sizes
-    max_step = int(patch_length * (1 - min_overlap_ratio))  # max step (guarantees min overlap)
-    min_step = int(patch_length * (1 - max_overlap_ratio))  # min step (guarantees max overlap)
+def pad_temporal_crop(crop, target_length):
+    padding = target_length - crop.shape[1]
+    if padding:
+        last_point = crop[:, -1:, :].expand(-1, padding, -1)
+        crop = torch.cat((crop, last_point), dim=1)
+    return crop
 
-    for sub in range(subjects):
-        subject_data = data_np[sub]  # (time_points, features)
-        sub_patches = []
 
-        # Check whether division is feasible
-        required_length = (patch_num - 1) * min_step + patch_length
-        if required_length > time_points:
-            raise ValueError(
-                f"Cannot divide into {patch_num} patches, required length={required_length} > actual length={time_points}"
-            )
+def build_two_branch_inputs(X, crop_ratio1, crop_ratio2, seg_len1, seg_len2):
+    num_subjects, total_length, num_rois = X.shape
+    length1, patches1 = crop_layout(total_length, crop_ratio1, seg_len1)
+    length2, patches2 = crop_layout(total_length, crop_ratio2, seg_len2)
+    if length2 == total_length:
+        raise ValueError("The two temporal crops must have different start points.")
 
-        # Generate the first patch (starting at time origin)
-        starts = [0]
-        sub_patches.append(subject_data[0:patch_length])
-
-        # Generate subsequent patches
-        for i in range(1, patch_num):
-            # Randomly pick a step size (between min_step and max_step)
-            step = random.randint(min_step, max_step)
-            new_start = starts[-1] + step
-            new_start = min(new_start, time_points - patch_length)  # avoid out of bounds
-
-            # If step requirement cannot be met, move as close to the end as possible
-            if new_start + patch_length > time_points:
-                new_start = time_points - patch_length
-
-            starts.append(new_start)
-            sub_patches.append(subject_data[new_start: new_start + patch_length])
-
-        patches.append(np.stack(sub_patches))
-        all_patch=torch.from_numpy(np.stack(patches)).to(device)
-    print(f' patch division done, all_patch={all_patch.shape}')
-
-    return all_patch
+    first = pad_temporal_crop(X[:, :length1, :], patches1 * seg_len1)
+    second = pad_temporal_crop(X[:, -length2:, :], patches2 * seg_len2)
+    return first, second.reshape(num_subjects, patches2, seg_len2, num_rois)
 
 
 def adjust_learning_rate(optimizer, epoch, args):
@@ -465,25 +250,18 @@ def cor_loss(true, pred):
 
 
 def roi_att_save(A_list, path):
-    """
-    Average over all segments; all heads stored in one folder.
-    A_roi_list: batch_num, [batch*seg_num, head, roi, roi]
-    path: ../fold_k/
-    save: batch_num/sample/block/head_1.npy, where each is (roi, roi)
-    """
+
     print("saving...")
     batch_num = len(A_list)
     for i in range(batch_num):  # batch
         att_maps = A_list[i].detach().cpu().numpy()  # [roi*seg_num, head, roi, roi]
         seg_num, head, row, col = att_maps.shape
 
-        # Save all heads into one folder
         filepath = os.path.join(path, "batch_" + str(i + 1))
         if not os.path.exists(filepath):
             os.makedirs(filepath)
 
-        for h in range(head):  # head
-            # Average over all segments
+        for h in range(head):  
             attention_map = att_maps[0, h, :, :]  # roi, roi
 
             for s in range(1, seg_num):  # seg_num
@@ -495,18 +273,10 @@ def roi_att_save(A_list, path):
 
 
 def batch_att_save(roi, A_list, path):
-    """
-    For each batch, save all-segment all-head matrices; all ROIs of each patch
-    are stored in one folder.
-    roi: number of ROIs
-    A_batch_list: batch_num, [block, roi*seg_num, head, batch, batch] -> sample/batch, batch, batch
-    path: ../fold_k/
-    save: batch_num/block/head/patch/roi_1.npy
-    """
     print("saving...")
     batch_num = len(A_list)
     for i in range(batch_num):  # batch
-        att_maps = torch.stack(A_list[i]).detach().cpu().numpy()  # [block, roi*seg_num, head, batch, batch]
+        att_maps = torch.stack(A_list[i]).detach().cpu().numpy()
         att_maps = rearrange(att_maps, 'block (ts_d seg_num) h row col -> block ts_d seg_num h row col', ts_d=roi)
         block, roi, seg, head, row, col = att_maps.shape
 
@@ -530,9 +300,6 @@ def batch_att_save(roi, A_list, path):
 
 
 def set_random_seed(seed):
-    """
-    Set all random seeds to ensure reproducibility.
-    """
     import random
     import numpy as np
     import torch
@@ -562,14 +329,6 @@ def shuffle(X_data, Y_data, ID_data,seed):
     Y_data = Y_data[index]
     ID_data=ID_data[index]
 
-    # # Save index
-    # index_path = "./indexes/NKI-gender/" + formatted_time
-    # if not os.path.exists(index_path):
-    #     os.makedirs(index_path)
-    # with open(index_path + "/nki-gender-index.txt", 'w') as file:
-    #     for item in index:
-    #         file.write("%s\n" % item)
-
     return X_data, Y_data,ID_data
 
 
@@ -583,51 +342,15 @@ def avg_std(Y_data):
 
     return avg, std
 
-
-def count_parameters(model, bytes_per_param=4):
-    # Total number of parameters in the model
-    total_params = sum(p.numel() for p in model.parameters())
-    total_params_memory_size = total_params * bytes_per_param
-    # Count parameters that require gradients (trainable)
-    trainable_params = sum(p.numel() for p in model.parameters() if p.requires_grad)
-    trainable_params_memory_size = trainable_params * bytes_per_param
-
-    print(f'Total parameters| {total_params}')
-    print(f'total_params_memory_size| {total_params_memory_size / (1024 * 1024):.2f} MB')
-    print(f'Total trainable parameters| {trainable_params}')
-    print(f'trainable_params_memory_size| {trainable_params_memory_size / (1024 * 1024):.2f} MB')
-
-
-def count_memory(step, device):
-    # # Process memory usage
-    # process = psutil.Process()
-    # current_memory = process.memory_info().rss
-    # print(step, ": ", f"memory usage: {current_memory / (1024 ** 3):.4f} GB")
-
-    # PyTorch GPU memory
-    """
-    A PyTorch cache buffer is allocated on the GPU = tensor memory + unused buffer.
-    torch.cuda.memory_allocated(): buffer occupied by tensors.
-    torch.cuda.memory_reserved(): total buffer.
-    del tensor: frees the space used by a temporary variable within the buffer.
-    torch.cuda.empty_cache(): clears unused buffer, but cannot release in-use memory.
-    Note: when data and model are not yet on CUDA, the PyTorch buffer is 0.
-    """
-
-    print(step + " |", f"tensor memory usage: {torch.cuda.memory_allocated(device=device) / (1024 ** 3):.4f} GB")
-    print(step + " |", f"pytorch cache memory: {torch.cuda.memory_reserved(device=device) / (1024 ** 3):.4f} GB")
-
 def write_row(sheet, row_ind, data_list):
-    """Write a list to row_ind row of an excel sheet"""
-
+    
     row = sheet.row(row_ind)
     for col_ind, col_value in enumerate(data_list):
         row.write(col_ind, col_value)
     return
 
 def write_table_to_sheet(table, work_book, sheet_name=None):
-    """Writes a table implemented as a list of lists to an excel sheet in the given work book object"""
-
+    
     sheet = work_book.add_sheet(sheet_name)
 
     for row_ind, row_list in enumerate(table):
@@ -636,8 +359,7 @@ def write_table_to_sheet(table, work_book, sheet_name=None):
     return work_book
 
 def export_record(filepath, values):
-    """Adds a list of values as a bottom row of a table in a given excel file"""
-
+   
     read_book = xlrd.open_workbook(filepath, formatting_info=True)
     read_sheet = read_book.sheet_by_index(0)
     last_row = read_sheet.nrows
@@ -648,9 +370,7 @@ def export_record(filepath, values):
     work_book.save(filepath)
 
 def register_record(filepath, timestamp, dataset_name, setting, best_metrics):
-    """
-    save to excel
-    """
+   
     metrics_names, metrics_values = zip(*best_metrics.items())
     row_values = [timestamp, setting, dataset_name] + list(metrics_values)
 
@@ -691,7 +411,6 @@ import matplotlib.pyplot as plt
 import seaborn as sns
 import torch
 
-# Define ROI groupings for 9 brain networks
 NET_DEFINITIONS = {
     'net0': np.array([0, 3, 9, 15, 17, 23, 25, 30, 31, 32, 35, 36, 44, 58, 59, 60, 67, 92, 106, 110, 126, 128]),
     'net1': np.array([1, 4, 13, 18, 22, 29, 37, 40, 48, 51, 52, 54, 55, 56, 57, 62, 63, 76, 95, 96]),
@@ -709,19 +428,12 @@ NETWORK_NAMES = ['net0', 'net1', 'net2', 'net3',
 
 
 def get_reorder_indices(num_rois=200):
-    """
-    Get reorder indices sorted by network.
-
-    Returns:
-        reorder_indices: reordered indices
-        network_bounds: boundary positions of each network
-    """
+    
     nets = [NET_DEFINITIONS[f'net{i}'] for i in range(9)]
 
-    # Arrange all ROIs in network order
+    
     reorder_indices = np.concatenate(nets)
 
-    # Compute the boundary of each network
     network_bounds = []
     cumsum = 0
     for net in nets:
@@ -732,17 +444,6 @@ def get_reorder_indices(num_rois=200):
 
 
 def reorder_matrix(matrix, reorder_indices):
-    """
-    Reorder a matrix by network order.
-
-    Args:
-        matrix: [200, 200] or [1, 1, 200, 200] matrix
-        reorder_indices: reorder indices
-
-    Returns:
-        reordered_matrix: reordered matrix [200, 200]
-    """
-    # Convert to numpy array
     if torch.is_tensor(matrix):
         matrix = matrix.detach().cpu().numpy()
 
@@ -761,20 +462,7 @@ def reorder_matrix(matrix, reorder_indices):
 def visualize_network_matrix(matrix, save_path='network_matrix.png', title='Brain Network Matrix', 
                              figsize=(12, 10), cmap='RdBu_r', vmin=None, vmax=None, 
                              show_colorbar=True, show_grid=True):
-    """
-    Visualize the network-sorted brain connectivity matrix.
-
-    Args:
-        matrix: [200, 200] or [1, 1, 200, 200] tensor or array
-        save_path: save path
-        title: chart title
-        figsize: figure size
-        cmap: colormap
-        vmin: minimum value
-        vmax: maximum value
-        show_colorbar: whether to show the colorbar
-        show_grid: whether to show grid lines
-    """
+   
     # Get reorder indices
     reorder_indices, network_bounds = get_reorder_indices()
 
@@ -828,16 +516,7 @@ def visualize_network_matrix(matrix, save_path='network_matrix.png', title='Brai
     return fig, ax
 
 def analyze_network_connections(matrix):
-    """
-    Analyze intra- and inter-network connection statistics.
-
-    Args:
-        matrix: [200, 200] or [1, 1, 200, 200] tensor or array
-
-    Returns:
-        stats: statistics dictionary
-    """
-    # Convert to numpy array
+    
     if torch.is_tensor(matrix):
         matrix = matrix.detach().cpu().numpy()
 
@@ -849,8 +528,8 @@ def analyze_network_connections(matrix):
     nets = [NET_DEFINITIONS[f'net{i}'] for i in range(9)]
 
     stats = {
-        'intra_network': {},  # intra-network connections
-        'inter_network': {}   # inter-network connections
+        'intra_network': {},  
+        'inter_network': {}   
     }
 
     # Compute connection strength within each network

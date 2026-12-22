@@ -1,10 +1,3 @@
-"""
-Brain network sparse attention usage example.
-
-This file demonstrates how to use the newly implemented sparse attention
-mechanism based on brain network structure.
-"""
-
 import torch
 import numpy as np
 from attn import AttentionLayer, create_brain_network_sparse_mask
@@ -12,11 +5,7 @@ import matplotlib.pyplot as plt
 
 
 def visualize_sparse_mask(num_rois=200, num_rand_blocks=10, seed=42):
-    """
-    Visualize the sparse attention mask. ROIs of the same network are grouped
-    together and separated by red lines.
-    """
-    # Define ROI groups for 9 brain networks
+   
     net0 = np.array([0, 3, 9, 15, 17, 23, 25, 30, 31, 32, 35, 36, 44, 58, 59, 60, 67, 92, 106, 110, 126, 128])
     net1 = np.array([1, 4, 13, 18, 22, 29, 37, 40, 48, 51, 52, 54, 55, 56, 57, 62, 63, 76, 95, 96])
     net2 = np.array([2, 5, 7, 8, 12, 14, 16, 19, 21, 24, 26, 28, 33, 34, 38, 42, 46, 47, 64, 65, 72, 82, 87, 91, 100, 132, 136])
@@ -29,7 +18,7 @@ def visualize_sparse_mask(num_rois=200, num_rand_blocks=10, seed=42):
     
     nets = [net0, net1, net2, net3, net4, net5, net6, net7, net8]
     
-    # Create original mask
+   
     mask = create_brain_network_sparse_mask(
         num_rois=num_rois,
         num_rand_blocks=num_rand_blocks,
@@ -46,10 +35,8 @@ def visualize_sparse_mask(num_rois=200, num_rand_blocks=10, seed=42):
     
     reordered_indices = np.array(reordered_indices)
     
-    # Reorder the mask matrix
     mask_reordered = mask[reordered_indices, :][:, reordered_indices]
     
-    # Sparsity stats
     total_connections = num_rois * num_rois
     active_connections = mask.sum()
     sparsity = 1 - (active_connections / total_connections)
@@ -59,7 +46,6 @@ def visualize_sparse_mask(num_rois=200, num_rand_blocks=10, seed=42):
     print(f"Sparsity: {sparsity:.2%}")
     print(f"Average connections per ROI: {active_connections / num_rois:.2f}")
     
-    # Visualize the reordered mask matrix
     fig, ax = plt.subplots(figsize=(12, 12))
     
     # Plot the mask
@@ -105,12 +91,6 @@ def visualize_sparse_mask(num_rois=200, num_rand_blocks=10, seed=42):
 
 
 def example_usage_sparse():
-    """
-    Sparse attention usage example: enable brain-network-based sparse attention.
-    """
-    print("\n=== Sparse Attention Usage Example ===")
-    
-    # Parameters
     batch_size = 32
     seq_len = 200  # number of ROIs
     d_model_qk = 256
@@ -187,21 +167,3 @@ def analyze_network_structure():
     total_connections = mask.sum()
     random_connections = total_connections - (len(net1) * 200 * 2 - len(net1) * len(net1)) - (intra_network_connections - len(net1) * len(net1))
     print(f"3. Random connections: ~{random_connections} connections")
-
-
-if __name__ == "__main__":
-    # 1. Visualize sparse mask (reordered version)
-    print("=" * 60)
-    print("1. Visualize sparse attention mask (reordered by network)")
-    print("=" * 60)
-    mask, mask_reordered, reordered_indices = visualize_sparse_mask(num_rois=200, num_rand_blocks=10, seed=42)
-    
-    # 2. Analyze network structure
-    analyze_network_structure()
-    
-    # 4. Sparse attention usage example
-    example_usage_sparse()
-    
-    print("\n" + "=" * 60)
-    print("All examples completed!")
-    print("=" * 60)

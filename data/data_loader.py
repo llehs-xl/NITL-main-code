@@ -1,5 +1,3 @@
-"""fMRI dataset. Reads fMRI data without sliding windows, selecting subjects' data by boundaries; returns the corresponding dataset based on the flag."""
-
 from torch.utils.data import Dataset, DataLoader
 import warnings
 

@@ -9,7 +9,7 @@ from cube_exp.exp_cubeformer import Exp_cubeformer
 from utils.tools import Standard, register_record, avg_std,SVD
 import time
 import random
-from utils.tools import save_results,print_cv_results,calculate_cv_metrics,shuffle,set_random_seed
+from utils.tools import save_results,print_cv_results,calculate_cv_metrics,shuffle,set_random_seed, crop_layout
 
 parser = argparse.ArgumentParser(description='NITL')
 parser.add_argument('--task', type=str, required=False, default='c', help='task, r or c') 
@@ -19,12 +19,13 @@ parser.add_argument('--in_len', type=int, default=256, help='input MTS length (T
 parser.add_argument('--data_dim', type=int, default=200, help='Number of dimensions of the MTS data (D)') 
 
 parser.add_argument('--seg_len', type=int, default=16, help='segment length (L_seg)')
-parser.add_argument('--d_model', type=int, default=256, help='dimension of ts seg') # patch [32,200,17,16] encoded to [32,200,17,d_model] before region transformer
+parser.add_argument('--d_model', type=int, default=256, help='dimension of ts seg')
 parser.add_argument('--d_instance', type=int, default=768, help='d`, dimension of instance/window, ''must set to same as llama(4096) or other pretrained models(768)')
-# After region transformer: [32,200,17,256] -> [32,17,200*256] -> [32,17,d_instance] (LLM dimension)
-# ---------------- patch2 (added by xule) ------------------
-parser.add_argument('--patch_num2', type=int, default=8, help='number of patch2')
-parser.add_argument('--seg_len2', type=int, default=16, help='segment length (L_seg)')
+parser.add_argument('--patch_num1', type=int, help='optional check of the derived branch 1 patch count')
+parser.add_argument('--patch_num2', type=int, help='optional check of the derived branch 2 patch count')
+parser.add_argument('--crop_ratio1', type=float, default=0.7, help='crop ratio of branch 1 (starts at 0)')
+parser.add_argument('--crop_ratio2', type=float, default=0.8, help='crop ratio of branch 2 (starts in the tail)')
+parser.add_argument('--seg_len2', type=int, default=32, help='segment length (L_seg)')
 parser.add_argument('--max_overlap_ratio', type=float, default=0.5, help='max_overlap_ratio between patch2 and patch2')
 parser.add_argument('--min_overlap_ratio', type=float, default=0.1, help='max_overlap_ratio between patch2 and patch2')
 parser.add_argument('--use_group_FC', default=False, help='use roi transformer')
@@ -52,7 +53,7 @@ parser.add_argument('--learning_rate', type=float, default=1e-5, help='optimizer
 parser.add_argument('--lradj', type=str, default='type3', help='adjust learning rate')
 parser.add_argument('--batch_size', type=int, default=32, help='batch size of train input data')
 parser.add_argument('--dropout', type=float, default=0, help='dropout') 
-parser.add_argument('--seed', type=int, help='dropout') #default=5, 
+parser.add_argument('--seed', type=int, default=42, help='random seed')
 parser.add_argument('--use_gpu', type=bool, default=True, help='use gpu')
 parser.add_argument('--gpu', type=int, default=1, help='gpu') 
 parser.add_argument('--use_multi_gpu', action='store_true', help='use multiple gpus', default=False)
@@ -78,12 +79,10 @@ ts_file = {"CAMCAN-AGE": "CAMCAN/age_TS.npy", "CAMCAN-IQ": "CAMCAN/IQ_TS.npy",
 label_file = {"CAMCAN-AGE": "CAMCAN/age_label.npy", "CAMCAN-IQ": "CAMCAN/IQ_label.npy",
                 "CAMCAN-GENDER": "CAMCAN/sex_label.npy",
                 "NKI-AGE": "NKI/age_label.npy", "NKI-GENDER": "NKI/sex_label.npy"}
-X_data = torch.tensor(np.load(os.path.join(root_path, ts_file[args.dataset_name.upper()])))  # 600,256,200
+X_data = torch.tensor(np.load(os.path.join(root_path, ts_file[args.dataset_name.upper()]))) 
 Y_data = torch.tensor(np.load(os.path.join(root_path, label_file[args.dataset_name.upper()])))
 ID_data=np.arange(len(Y_data))
 ID_data=torch.tensor(ID_data)
-print(f"************** Data loaded:  X_data={X_data.shape}   Y_data={Y_data.shape}   ID_data={ID_data.shape} **************")
-# subject ID
 subject_ID = torch.arange(0, X_data.shape[0])
     
 if args.dataset_name in ["camcan-age", "camcan-iq"]:
@@ -104,9 +103,21 @@ elif args.dataset_name=='nki-gender':
     args.in_len=115
     args.data_dim=264
     
-set_random_seed(42)
+
+if args.use_patch2 is True:
+    raw_length = X_data.shape[1]
+    length1, patches1 = crop_layout(raw_length, args.crop_ratio1, args.seg_len)
+    length2, patches2 = crop_layout(raw_length, args.crop_ratio2, args.seg_len2)
+    if length2 == raw_length:
+        parser.error("Branch 2 must start after the first time point.")
+    if args.patch_num1 not in (None, patches1) or args.patch_num2 not in (None, patches2):
+        parser.error(f"The crop and patch lengths imply {patches1} and {patches2} patches.")
+    args.patch_num1, args.patch_num2 = patches1, patches2
+    args.in_len = patches1 * args.seg_len
+
+set_random_seed(args.seed)
     
-X_data, Y_data,ID_data = shuffle(X_data, Y_data, ID_data,seed=seed)
+X_data, Y_data,ID_data = shuffle(X_data, Y_data, ID_data,args.seed)
 print(f'*******************Task: {args.dataset_name} X_data={X_data.shape} Y_data={Y_data.shape} ID_data={ID_data.shape} llm_model={args.llm_model}*******************')
 
 # -------------------------- time ----------------------------
@@ -171,8 +182,7 @@ if args.task == 'r':
             args.llm_model,
             args.llm_layers,
             ik)
-        
-        # Ensure X_data has shape (600, 256, 200)
+    
         exp = Exp(args, train_X, train_y, train_id_need,train_ID, vali_X, vali_y, vali_id_need,vali_ID, test_X, test_y,test_id_need,test_ID,group_FC_SVD,group_FC_SVD2) 
 
 
@@ -197,14 +207,10 @@ if args.task == 'r':
     pred_all_fold=np.array(pred_all_fold)
     id_all_fold=np.array(id_all_fold)
     print(f'------------------------------------{args.dataset_name} 5-fold finished!------------------------------------')
-    print("-" * 40, f" {args.num_splits}_fold_average ", "-" * 40)
-    print(f' seed={args.seed} patch2={args.use_patch2} LLM={args.use_llm} roi transformer={args.use_encoder} use_sparse_hard={args.use_sparse_hard} layers={args.llm_layers} model={args.llm_model}')
-    print(f'A1={len(A1)} A2={len(A2)}')
-    
     print_cv_results(calculate_cv_metrics(result_all_fold), decimal_places=3)
     # save_results(args.dataset_name,args.leixing,pred_all_fold,label_all_fold,id_all_fold,A1,A2)
      
-    # Run visualization first
+   
     try:
         shutil.rmtree(checkpoints)
         print(f"Folder {checkpoints} deleted successfully")
@@ -275,14 +281,10 @@ else:
     pred_all_fold=np.array(pred_all_fold)
     id_all_fold=np.array(id_all_fold)
     print(f'------------------------------------{args.dataset_name} 5-fold finished!------------------------------------')
-    print("-" * 40, f" {args.num_splits}_fold_average ", "-" * 40)
-    print(f' seed={args.seed} patch2={args.use_patch2} LLM={args.use_llm} roi transformer={args.use_encoder} use_sparse_hard={args.use_sparse_hard}  layers={args.llm_layers} model={args.llm_model} ')
-    print(f'A1={len(A1)} A2={len(A2)}')
     print_cv_results(calculate_cv_metrics(result_all_fold), decimal_places=3)
     
     # save_results(args.dataset_name,args.leixing,pred_all_fold,label_all_fold,id_all_fold,A1,A2)
     
-    # Run visualization; do not delete for now
     try:
         shutil.rmtree(checkpoints)
         print(f"Folder {checkpoints} deleted successfully")
